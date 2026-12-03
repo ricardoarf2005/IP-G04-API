@@ -2,6 +2,9 @@ using AssetLog.Api.Data;
 using AssetLog.Api.Models;
 using AssetLog.Api.Models.Enums;
 using AssetLog.Api.Repositories.UserRepository;
+using AssetLog.Api.Repositories.EquipmentRepository;
+using AssetLog.Api.Repositories.OrderRepository;
+using AssetLog.Api.Repositories.TrackingRepository;
 using AssetLog.Api.Services.UserService;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +12,8 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Text;
 using System.Text.Json.Serialization;
+using AssetLog.Api.Services.EquipmentService;
+using AssetLog.Api.Services.OrderService;
 
 var builder = WebApplication.CreateBuilder(args);
 
