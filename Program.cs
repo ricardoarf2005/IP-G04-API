@@ -15,6 +15,7 @@ using System.Text.Json.Serialization;
 using AssetLog.Api.Services.EquipmentService;
 using AssetLog.Api.Services.OrderService;
 using AssetLog.Api.Services.TrackingService;
+using AssetLog.Api.Services.EmailService;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,6 +37,7 @@ builder.Services.AddScoped<ITrackingService, TrackingService>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<IEquipmentRepository, EquipmentRepository>();
 builder.Services.AddScoped<IEquipmentService, EquipmentService>();
+builder.Services.AddScoped<IEmailService, EmailService>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
