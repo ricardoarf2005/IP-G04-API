@@ -102,14 +102,4 @@ namespace AssetLog.Api.DTOs
         public List<TrackingDto> Trackings { get; set; } = new();
     }
 
-    public class TrackingNotificationDto
-    {
-        public int Id { get; set; }
-        public int UserId { get; set; }
-        public int OrderId { get; set; }
-        public StatusEnum Status { get; set; }
-        public string Message { get; set; } = string.Empty;
-        public DateTime Date { get; set; }
-        public bool IsRead { get; set; }
-    }
 }

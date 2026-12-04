@@ -1,5 +1,6 @@
 using AssetLog.Api.Data;
 using AssetLog.Api.Models;
+
 using AssetLog.Api.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
@@ -63,43 +64,6 @@ namespace AssetLog.Api.Repositories.OrderRepository
         public async Task AddStockNotificationAsync(StockNotification stockNotification, CancellationToken cancellationToken = default)
         {
             await db.StockNotifications.AddAsync(stockNotification, cancellationToken);
-        }
-
-        public async Task<List<TrackingNotification>> GetUserNotificationsAsync(int userId, bool? isRead, CancellationToken cancellationToken = default)
-        {
-            var query = db.TrackingNotifications
-                .Include(tn => tn.Tracking)
-                .Where(tn => tn.UserId == userId);
-
-            if (isRead.HasValue)
-            {
-                query = query.Where(tn => tn.IsRead == isRead.Value);
-            }
-
-            return await query
-                .OrderByDescending(tn => tn.Date)
-                .ToListAsync(cancellationToken);
-        }
-
-        public async Task<TrackingNotification?> GetNotificationByIdAsync(int notificationId, CancellationToken cancellationToken = default)
-        {
-            return await db.TrackingNotifications
-                .Include(tn => tn.Tracking)
-                .FirstOrDefaultAsync(tn => tn.Id == notificationId, cancellationToken);
-        }
-
-        public async Task<List<TrackingNotification>> GetUnreadNotificationsByUserAsync(int userId, List<int>? notificationIds, CancellationToken cancellationToken = default)
-        {
-            var query = db.TrackingNotifications
-                .Include(tn => tn.Tracking)
-                .Where(tn => tn.UserId == userId && !tn.IsRead);
-
-            if (notificationIds is { Count: > 0 })
-            {
-                query = query.Where(tn => notificationIds.Contains(tn.Id));
-            }
-
-            return await query.ToListAsync(cancellationToken);
         }
 
         public async Task SaveChangesAsync(CancellationToken cancellationToken = default)

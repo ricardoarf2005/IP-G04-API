@@ -1,4 +1,5 @@
 using AssetLog.Api.DTOs;
+using AssetLog.Api.DTOs.Tracking;
 using AssetLog.Api.Models.Enums;
 
 namespace AssetLog.Api.Services.OrderService

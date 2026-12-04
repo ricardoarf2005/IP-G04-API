@@ -14,6 +14,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using AssetLog.Api.Services.EquipmentService;
 using AssetLog.Api.Services.OrderService;
+using AssetLog.Api.Services.TrackingService;
 
 var builder = WebApplication.CreateBuilder(args);
 

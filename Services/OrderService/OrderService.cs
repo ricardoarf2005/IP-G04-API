@@ -1,4 +1,5 @@
 using AssetLog.Api.DTOs;
+using AssetLog.Api.DTOs.Tracking;
 using AssetLog.Api.Models;
 using AssetLog.Api.Models.Enums;
 using AssetLog.Api.Repositories.EquipmentRepository;
@@ -306,7 +307,7 @@ namespace AssetLog.Api.Services.OrderService
 
         public async Task<TrackingNotificationDto?> MarkNotificationAsReadAsync(int trackingId, CancellationToken cancellationToken = default)
         {
-            var tracking = await trackingRepository.GetTracking(trackingId, cancellationToken);
+            var tracking = await trackingRepository.GetTrackingAsync(trackingId, cancellationToken);
             if (tracking is null)
             {
                 return null;
@@ -382,7 +383,7 @@ namespace AssetLog.Api.Services.OrderService
                 }).ToList(),
                 Trackings = order.Trackings
                     .OrderByDescending(t => t.Date)
-                    .Select(t => new TrackingDto
+                    .Select(t => new DTOs.TrackingDto
                     {
                         Id = t.Id,
                         ApproverId = t.ApproverId,

@@ -1,4 +1,5 @@
 using AssetLog.Api.DTOs;
+using AssetLog.Api.DTOs.Tracking;
 using AssetLog.Api.Models.Enums;
 using AssetLog.Api.Services.OrderService;
 using Microsoft.AspNetCore.Mvc;
@@ -147,7 +148,7 @@ namespace AssetLog.Api.Controllers
         }
 
         // PUT /api/order/notification/{notificationId}/read -> atualizar uma notificação de não lida para lida
-        [HttpPut("notification/{:int}/read")]
+        [HttpPut("notification/{trackingId:int}/read")]
         public async Task<ActionResult<TrackingNotificationDto>> MarkNotificationAsRead(
             [FromRoute] int trackingId,
             CancellationToken cancellationToken)
