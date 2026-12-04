@@ -22,6 +22,11 @@ namespace AssetLog.Api.Services.UserService
 
         public async Task<UserDto> CreateUser(CreateUserDto dto, CancellationToken cancellationToken = default)
         {
+            if (string.IsNullOrWhiteSpace(dto.Password))
+            {
+                throw new ArgumentException("A palavra-passe é obrigatória.");
+            }
+
             var existingUser = await userRepository.GetUserByEmail(dto.Email, cancellationToken);
             if (existingUser != null)
             {
@@ -31,6 +36,8 @@ namespace AssetLog.Api.Services.UserService
             var typeOfContract = dto.Role == RoleEnum.TRAINEE
                                 ? TypeOfContractEnum.TEMPORARY
                                 : dto.TypeOfContract;
+            var endDate = ResolveContractEndDate(typeOfContract, dto.EndDate);
+
             var user = new User
             {
                 Name = dto.Name,
@@ -38,7 +45,7 @@ namespace AssetLog.Api.Services.UserService
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
                 Role = dto.Role,
                 Department = dto.Department,
-                EndDate = dto.EndDate??DateTime.MaxValue,
+                EndDate = endDate,
                 IsActive = true,
                 TypeOfContract = typeOfContract
             };
@@ -55,12 +62,13 @@ namespace AssetLog.Api.Services.UserService
             var typeOfContract = dto.Role == RoleEnum.TRAINEE
                                 ? TypeOfContractEnum.TEMPORARY
                                 : dto.TypeOfContract;
+            var endDate = ResolveContractEndDate(typeOfContract, dto.EndDate);
 
             user.Name = dto.Name;
             user.Role = dto.Role;
             user.Department = dto.Department;
             user.IsActive = dto.IsActive;
-            user.EndDate = dto.EndDate ?? DateTime.MaxValue;
+            user.EndDate = endDate;
             user.TypeOfContract = typeOfContract;
 
             await userRepository.SaveChangesAsync(cancellationToken);
@@ -75,8 +83,27 @@ namespace AssetLog.Api.Services.UserService
             await userRepository.DeleteUser(userId);
         }
 
+        private static DateTime ResolveContractEndDate(TypeOfContractEnum typeOfContract, DateTime? endDate)
+        {
+            if (typeOfContract == TypeOfContractEnum.PERMANENT)
+            {
+                return DateTime.MaxValue;
+            }
+
+            if (!endDate.HasValue || endDate.Value == default || endDate.Value == DateTime.MaxValue)
+            {
+                throw new ArgumentException("Contratos temporários exigem uma data de fim (endDate) obrigatória e válida.");
+            }
+
+            return endDate.Value;
+        }
+
         private static UserDto MapToUserDto(User user)
         {
+            DateTime? dtoEndDate = user.TypeOfContract == TypeOfContractEnum.PERMANENT
+                ? null
+                : (user.EndDate == default || user.EndDate == DateTime.MaxValue ? null : user.EndDate);
+
             return new UserDto
             {
                 Id = user.Id,
@@ -85,7 +112,7 @@ namespace AssetLog.Api.Services.UserService
                 Role = user.Role,
                 Department = user.Department,
                 IsActive = user.IsActive,
-                EndDate = user.EndDate,
+                EndDate = dtoEndDate,
                 TypeOfContract = user.TypeOfContract
             };
         }

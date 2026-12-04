@@ -14,6 +14,14 @@ namespace AssetLog.Api.Services.EquipmentService
             {
                 throw new ArgumentException("Equipment name cannot be empty.");
             }
+            if (newEquipment.MinStock < 0)
+            {
+                throw new ArgumentException("Minimum stock cannot be negative.");
+            }
+            if (newEquipment.Stock < 0)
+            {
+                throw new ArgumentException("Stock cannot be negative.");
+            }
             if (newEquipment.Stock < newEquipment.MinStock)
             {
                 throw new ArgumentException("Can't create equipment with stock lower than its minimum stock value.");
@@ -34,19 +42,31 @@ namespace AssetLog.Api.Services.EquipmentService
             return MapToEquipmentDto(equip!);
         }
 
-        public async Task<EquipmentDto> UpdateEquipment(int Id, UpdateEquipmentDto updatedEquipment, CancellationToken cancellationToken = default)
+        public async Task<EquipmentDto> UpdateEquipment(int Id, UpdateEquipmentDto updatedEquipment, bool canModifyStock, CancellationToken cancellationToken = default)
         {
             var equipment = await equipmentRepository.GetEquipmentById(Id, cancellationToken)
             ?? throw new KeyNotFoundException($"Equipment with ID {Id} not found.");
 
-            if (equipment == null)
-            {
-                throw new ArgumentException("Equipment not found.");
-            }
-            
             if (string.IsNullOrWhiteSpace(updatedEquipment.Name))
             {
                 throw new ArgumentException("Equipment name cannot be empty.");
+            }
+
+            var isChangingStock = updatedEquipment.Stock.HasValue && updatedEquipment.Stock.Value != equipment.Stock;
+            var isChangingMinStock = updatedEquipment.MinStock.HasValue && updatedEquipment.MinStock.Value != equipment.MinStock;
+
+            if (!canModifyStock && (isChangingStock || isChangingMinStock))
+            {
+                throw new UnauthorizedAccessException("Only an IT Manager can modify equipment stock or minimum stock.");
+            }
+
+            if (updatedEquipment.MinStock.HasValue && updatedEquipment.MinStock.Value < 0)
+            {
+                throw new ArgumentException("Minimum stock cannot be negative.");
+            }
+            if (updatedEquipment.Stock.HasValue && updatedEquipment.Stock.Value < 0)
+            {
+                throw new ArgumentException("Stock cannot be negative.");
             }
 
             if (updatedEquipment.Name != null)

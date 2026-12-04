@@ -1,6 +1,9 @@
 using AssetLog.Api.DTOs;
+using AssetLog.Api.Models.Enums;
 using AssetLog.Api.Services.EquipmentService;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 
 namespace AssetLog.Api.Controllers
@@ -44,15 +47,33 @@ namespace AssetLog.Api.Controllers
     
 
         //PUT/api/equipment/{id} -> atualizar parametro do equipamento
+        [Authorize]
         [HttpPut("{id}")]
         public async Task<ActionResult<EquipmentDto>> UpdateEquipment(
             int id,
             [FromBody] UpdateEquipmentDto updateDto,
             CancellationToken cancellationToken)
         {
-            var equipment = await equipmentService.UpdateEquipment(id, updateDto, cancellationToken);
+            var isItManager = User.IsInRole(RoleEnum.MANAGER.ToString()) &&
+                string.Equals(User.FindFirstValue("department"), DepartmentEnum.IT.ToString(), StringComparison.OrdinalIgnoreCase);
 
-            return Ok(equipment);
+            try
+            {
+                var equipment = await equipmentService.UpdateEquipment(id, updateDto, isItManager, cancellationToken);
+                return Ok(equipment);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
         }
 
         //GET/api/equipment -> mostrar todos os equipamentos (permitir filtar por categoria e disponilidade eventualmente)
@@ -65,23 +86,39 @@ namespace AssetLog.Api.Controllers
         }
 
         //PUT/api/equipment/{id}/deactivate -> atualizar isActive para false
+        [Authorize(Policy = "ItManager")]
         [HttpPut("{id}/deactivate")]
         public async Task<ActionResult<EquipmentDto>> DeactivateEquipment(
             [FromRoute] int id,
             CancellationToken cancellationToken)
         {
-            var equipment = await equipmentService.DeactivateEquipment(id, cancellationToken);
-            return CreatedAtAction(nameof(GetEquipmentById), new { id = equipment.Id }, equipment);
+            try
+            {
+                var equipment = await equipmentService.DeactivateEquipment(id, cancellationToken);
+                return CreatedAtAction(nameof(GetEquipmentById), new { id = equipment.Id }, equipment);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
         }
 
         //PUT/api/equipment/{id}/activate -> atualizar isActive para true
+        [Authorize(Policy = "ItManager")]
         [HttpPut("{id}/activate")]
         public async Task<ActionResult<EquipmentDto>> ActivateEquipment(
             [FromRoute] int id,
             CancellationToken cancellationToken)
         {
-            var equipment = await equipmentService.ActivateEquipment(id, cancellationToken);
-            return CreatedAtAction(nameof(GetEquipmentById), new { id = equipment.Id }, equipment);
+            try
+            {
+                var equipment = await equipmentService.ActivateEquipment(id, cancellationToken);
+                return CreatedAtAction(nameof(GetEquipmentById), new { id = equipment.Id }, equipment);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
         }
     }
 }

@@ -12,6 +12,18 @@ namespace AssetLog.Api.Services.OrderService
     public class OrderService(IOrderRepository orderRepository, ITrackingRepository trackingRepository, 
             IUserRepository userRepository, IEquipmentRepository equipmentRepository) : IOrderService
     {
+        private static readonly Dictionary<StatusEnum, HashSet<StatusEnum>> AllowedItTransitions = new()
+        {
+            [StatusEnum.OPENED] = [StatusEnum.PENDING, StatusEnum.APPROVED, StatusEnum.REJECTED],
+            [StatusEnum.PENDING] = [StatusEnum.APPROVED, StatusEnum.REJECTED],
+            [StatusEnum.BLOCKED] = [StatusEnum.APPROVED, StatusEnum.REJECTED],
+            [StatusEnum.APPROVED] = [StatusEnum.ONGOING, StatusEnum.CLOSED],
+            [StatusEnum.ONGOING] = [StatusEnum.RETURNED],
+            [StatusEnum.RETURNED] = [StatusEnum.CLOSED, StatusEnum.RETURNREJECTED]
+        };
+
+        private static bool IsTerminalStatus(StatusEnum status) =>
+            status is StatusEnum.CLOSED or StatusEnum.REJECTED or StatusEnum.RETURNREJECTED;
         public async Task<List<OrderSummaryDto>> GetUserOrdersAsync(int userId, CancellationToken cancellationToken = default)
         {
             var orders = await orderRepository.GetUserOrdersAsync(userId, cancellationToken);
@@ -72,7 +84,17 @@ namespace AssetLog.Api.Services.OrderService
                 throw new InvalidOperationException($"Cannot order inactive equipment(s): {string.Join(", ", inactiveEquipments.Select(e => e.Name))}.");
             }
 
+            var outOfStockEquipments = equipments.Where(e => e.Stock <= 0).ToList();
+            if (outOfStockEquipments.Count > 0)
+            {
+                throw new InvalidOperationException($"Cannot order out-of-stock equipment(s): {string.Join(", ", outOfStockEquipments.Select(e => e.Name))}.");
+            }
+
             var now = DateTime.UtcNow;
+            if (request.ExpectedDeliveryDate.HasValue && request.ExpectedDeliveryDate.Value.Date < now.Date)
+            {
+                throw new ArgumentException("A data de entrega expectável não pode ser anterior à data atual.");
+            }
             var order = new Order
             {
                 UserId = user.Id,
@@ -108,6 +130,11 @@ namespace AssetLog.Api.Services.OrderService
             var previousStatus = order.Status;
             var targetStatus = request.Status;
 
+            if (IsTerminalStatus(previousStatus))
+            {
+                throw new InvalidOperationException($"Não é possível alterar o estado de um pedido que já se encontra no estado terminal {previousStatus}.");
+            }
+
             bool isRequesterCancelling = approver.Id == order.UserId;
             if (isRequesterCancelling)
             {
@@ -117,6 +144,11 @@ namespace AssetLog.Api.Services.OrderService
                 if (!canCancel)
                 {
                     throw new InvalidOperationException("O colaborador apenas pode cancelar (CLOSED) o seu próprio pedido antes de este ser aprovado.");
+                }
+
+                if (string.IsNullOrWhiteSpace(request.Comments))
+                {
+                    throw new ArgumentException("É obrigatório indicar um motivo nos comentários para cancelar o pedido.");
                 }
             }
             else
@@ -132,21 +164,20 @@ namespace AssetLog.Api.Services.OrderService
                     throw new InvalidOperationException("O aprovador tem de pertencer ao departamento de IT com perfil Manager ou Employee.");
                 }
 
-                if (targetStatus == StatusEnum.RETURNED && previousStatus != StatusEnum.ONGOING)
+                if (!AllowedItTransitions.TryGetValue(previousStatus, out var allowedTargets) ||
+                    !allowedTargets.Contains(targetStatus))
                 {
-                    throw new InvalidOperationException("O pedido apenas pode ser marcado como devolvido (RETURNED) quando está em uso (ONGOING).");
+                    throw new InvalidOperationException($"Transição de estado inválida de {previousStatus} para {targetStatus}.");
                 }
 
-                if (targetStatus == StatusEnum.RETURNREJECTED && previousStatus != StatusEnum.RETURNED)
+                if (targetStatus == StatusEnum.REJECTED && string.IsNullOrWhiteSpace(request.Comments))
                 {
-                    throw new InvalidOperationException("A devolução apenas pode ser rejeitada (RETURNREJECTED) após o material ter sido marcado como devolvido (RETURNED).");
+                    throw new ArgumentException("É obrigatório indicar um motivo nos comentários para rejeitar o pedido.");
                 }
 
-                if (targetStatus == StatusEnum.CLOSED &&
-                    previousStatus != StatusEnum.RETURNED &&
-                    previousStatus != StatusEnum.APPROVED)
+                if (targetStatus == StatusEnum.RETURNREJECTED && string.IsNullOrWhiteSpace(request.Comments))
                 {
-                    throw new InvalidOperationException("O pedido apenas pode ser fechado (CLOSED) após os itens devolvidos (RETURNED) estarem em boas condições, ou se for fechado diretamente após aprovação (APPROVED).");
+                    throw new ArgumentException("É obrigatório indicar um motivo nos comentários para rejeitar a devolução.");
                 }
 
                 order.ApproverId = approver.Id;
@@ -231,6 +262,7 @@ namespace AssetLog.Api.Services.OrderService
             var now = DateTime.UtcNow;
             var tracking = new Tracking
             {
+                UserId = order.UserId,
                 ApproverId = approver.Id,
                 OrderId = order.Id,
                 Date = now,
@@ -255,6 +287,11 @@ namespace AssetLog.Api.Services.OrderService
             var approver = await userRepository.GetUserById(request.ApproverId, cancellationToken)
                 ?? throw new KeyNotFoundException($"Approver with ID {request.ApproverId} was not found.");
 
+            if (IsTerminalStatus(order.Status))
+            {
+                throw new InvalidOperationException($"Não é possível alterar a data de entrega de um pedido no estado terminal {order.Status}.");
+            }
+
             if (approver.Id == order.UserId)
             {
                 throw new InvalidOperationException("O requisitante não pode ser o aprovador do seu próprio pedido.");
@@ -271,10 +308,15 @@ namespace AssetLog.Api.Services.OrderService
                 throw new InvalidOperationException("O aprovador tem de pertencer ao departamento de IT com perfil Manager ou Employee.");
             }
 
+            var now = DateTime.UtcNow;
+            if (request.ExpectedDeliveryDate.Date < now.Date)
+            {
+                throw new ArgumentException("A nova data de entrega expectável não pode ser anterior à data atual.");
+            }
+
             order.ExpectedDeliveryDate = request.ExpectedDeliveryDate;
             order.ApproverId ??= approver.Id;
 
-            var now = DateTime.UtcNow;
             var message = $"Order #{order.Id} expected delivery date updated to {request.ExpectedDeliveryDate:yyyy-MM-dd} by {approver.Name}.";
             if (!string.IsNullOrWhiteSpace(request.Comments))
             {
@@ -283,6 +325,7 @@ namespace AssetLog.Api.Services.OrderService
 
             var tracking = new Tracking
             {
+                UserId = order.UserId,
                 ApproverId = approver.Id,
                 OrderId = order.Id,
                 Date = now,
@@ -305,12 +348,17 @@ namespace AssetLog.Api.Services.OrderService
             return trackings.Select(MapToNotificationDto).ToList();
         }
 
-        public async Task<TrackingNotificationDto?> MarkNotificationAsReadAsync(int trackingId, CancellationToken cancellationToken = default)
+        public async Task<TrackingNotificationDto?> MarkNotificationAsReadAsync(int trackingId, int currentUserId, CancellationToken cancellationToken = default)
         {
             var tracking = await trackingRepository.GetTrackingAsync(trackingId, cancellationToken);
             if (tracking is null)
             {
                 return null;
+            }
+
+            if (tracking.UserId != currentUserId)
+            {
+                throw new UnauthorizedAccessException("Não tem permissão para marcar notificações de outro utilizador como lidas.");
             }
 
             if (!tracking.IsRead)

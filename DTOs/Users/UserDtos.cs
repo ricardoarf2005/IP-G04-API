@@ -1,4 +1,5 @@
 
+using System.ComponentModel.DataAnnotations;
 using AssetLog.Api.Models.Enums;
 
 namespace AssetLog.Api.DTOs
@@ -20,6 +21,7 @@ namespace AssetLog.Api.DTOs
     {
         public String Name { get; set; } = string.Empty;
         public String Email { get; set; } = string.Empty;
+        [Required(AllowEmptyStrings = false, ErrorMessage = "A palavra-passe é obrigatória.")]
         public String Password { get; set; } = string.Empty;
 
         public RoleEnum Role { get; set; }

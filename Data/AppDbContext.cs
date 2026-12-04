@@ -45,6 +45,18 @@ public class AppDbContext : DbContext
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
 
+        modelBuilder.Entity<Tracking>()
+            .HasOne(t => t.User)
+            .WithMany(u => u.Trackings)
+            .HasForeignKey(t => t.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Tracking>()
+            .HasOne(t => t.Approver)
+            .WithMany()
+            .HasForeignKey(t => t.ApproverId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         // OLAP Dimensions - Chaves naturais únicas
         modelBuilder.Entity<DimDate>()
             .HasIndex(d => d.FullDate)

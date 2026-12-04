@@ -540,11 +540,16 @@ namespace IP_G04_API.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ApproverId");
 
                     b.HasIndex("OrderId");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("Trackings");
                 });
@@ -777,9 +782,9 @@ namespace IP_G04_API.Migrations
             modelBuilder.Entity("AssetLog.Api.Models.Tracking", b =>
                 {
                     b.HasOne("AssetLog.Api.Models.User", "Approver")
-                        .WithMany("Trackings")
+                        .WithMany()
                         .HasForeignKey("ApproverId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("AssetLog.Api.Models.Order", "Order")
@@ -788,9 +793,17 @@ namespace IP_G04_API.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("AssetLog.Api.Models.User", "User")
+                        .WithMany("Trackings")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Approver");
 
                     b.Navigation("Order");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("AssetLog.Api.Models.Equipment", b =>

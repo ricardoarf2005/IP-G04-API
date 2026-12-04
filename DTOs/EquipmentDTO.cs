@@ -21,7 +21,9 @@ namespace AssetLog.Api.DTOs
         public String Name { get; set; } = string.Empty;
         public String Description { get; set; } = string.Empty;
         public CategoryEnum Category { get; set; }
-        public int MinStock { get; set; }      
+        [Range(0, int.MaxValue, ErrorMessage = "Minimum stock cannot be negative.")]
+        public int MinStock { get; set; }
+        [Range(0, int.MaxValue, ErrorMessage = "Stock cannot be negative.")]
         public int Stock { get; set; }
     }
 
@@ -31,7 +33,9 @@ namespace AssetLog.Api.DTOs
         public String? Name { get; set; }
         public String? Description { get; set; }
         public CategoryEnum? Category { get; set; }
-        public int? MinStock { get; set; }      
+        [Range(0, int.MaxValue, ErrorMessage = "Minimum stock cannot be negative.")]
+        public int? MinStock { get; set; }
+        [Range(0, int.MaxValue, ErrorMessage = "Stock cannot be negative.")]
         public int? Stock { get; set; }
     }
 }

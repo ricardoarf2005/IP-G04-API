@@ -2,7 +2,9 @@ using AssetLog.Api.DTOs;
 using AssetLog.Api.DTOs.Tracking;
 using AssetLog.Api.Models.Enums;
 using AssetLog.Api.Services.OrderService;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace AssetLog.Api.Controllers
 {
@@ -137,40 +139,81 @@ namespace AssetLog.Api.Controllers
         }
 
         // GET /api/order/notification/user/{userId}?isRead=true|false -> mostrar todas (filtragem por lidas e não lidas)
+        [Authorize]
         [HttpGet("notification/user/{userId:int}")]
         public async Task<ActionResult<List<TrackingNotificationDto>>> GetUserNotifications(
             [FromRoute] int userId,
             [FromQuery] bool? isRead,
             CancellationToken cancellationToken)
         {
+            if (!TryGetCurrentUserId(out var currentUserId))
+            {
+                return Unauthorized();
+            }
+
+            if (userId != currentUserId)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Não tem permissão para consultar notificações de outro utilizador." });
+            }
+
             var notifications = await orderService.GetUserNotificationsAsync(userId, isRead, cancellationToken);
             return Ok(notifications);
         }
 
-        // PUT /api/order/notification/{notificationId}/read -> atualizar uma notificação de não lida para lida
+        // PUT /api/order/notification/{trackingId}/read -> atualizar uma notificação de não lida para lida
+        [Authorize]
         [HttpPut("notification/{trackingId:int}/read")]
         public async Task<ActionResult<TrackingNotificationDto>> MarkNotificationAsRead(
             [FromRoute] int trackingId,
             CancellationToken cancellationToken)
         {
-            var tracking = await orderService.MarkNotificationAsReadAsync(trackingId, cancellationToken);
-            if (tracking is null)
+            if (!TryGetCurrentUserId(out var currentUserId))
             {
-                return NotFound(new { message = $"Tracking with ID {trackingId} was not found." });
+                return Unauthorized();
             }
 
-            return Ok(tracking);
+            try
+            {
+                var tracking = await orderService.MarkNotificationAsReadAsync(trackingId, currentUserId, cancellationToken);
+                if (tracking is null)
+                {
+                    return NotFound(new { message = $"Tracking with ID {trackingId} was not found." });
+                }
+
+                return Ok(tracking);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
         }
 
         // PUT /api/order/notification/user/{userId}/read -> atualizar todas (ou lista de IDs) de não lidas para lidas
+        [Authorize]
         [HttpPut("notification/user/{userId:int}/read")]
         public async Task<IActionResult> MarkUserNotificationsAsRead(
             [FromRoute] int userId,
             [FromBody] List<int>? notificationIds,
             CancellationToken cancellationToken)
         {
+            if (!TryGetCurrentUserId(out var currentUserId))
+            {
+                return Unauthorized();
+            }
+
+            if (userId != currentUserId)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Não tem permissão para marcar notificações de outro utilizador como lidas." });
+            }
+
             var updatedCount = await orderService.MarkUserNotificationsAsReadAsync(userId, notificationIds, cancellationToken);
             return Ok(new { updatedCount });
+        }
+
+        private bool TryGetCurrentUserId(out int userId)
+        {
+            var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            return int.TryParse(claim, out userId);
         }
     }
 }

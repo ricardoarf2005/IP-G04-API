@@ -15,6 +15,7 @@ namespace AssetLog.Api.Models
         public Boolean IsRead { get; set; }
         public String NotificationMessage { get; set; } = string.Empty;
 
+        [ForeignKey("UserId")]
         public User User { get; set; } = null!;
         [ForeignKey("ApproverId")]
         public User Approver { get; set; } = null!;

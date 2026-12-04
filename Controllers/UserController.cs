@@ -71,24 +71,59 @@ public class UsersController(IUserService userService, IEquipmentService equipme
     [AllowAnonymous]
     public async Task<IActionResult> CreateUser(CreateUserDto newUser)
     {
-        var user = await userService.CreateUser(newUser);
-        return CreatedAtAction(nameof(CreateUser), new { userId = user.Id }, user);
+        try
+        {
+            var user = await userService.CreateUser(newUser);
+            return CreatedAtAction(nameof(CreateUser), new { userId = user.Id }, user);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     // PUT /users/{userId} ->  update user
     [HttpPut("{userId:int}")]
     public async Task<IActionResult> UpdateUser(int userId, UserDto updatedUser)
     {
-        var user = await userService.UpdateUser(userId, updatedUser);
-        return Ok(user);
+        try
+        {
+            var user = await userService.UpdateUser(userId, updatedUser);
+            return Ok(user);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     // DELETE /users/{userId} ->  delete user
     [HttpDelete("{userId:int}")]
     public async Task<IActionResult> DeleteUser(int userId)
     {
-        await userService.DeleteUser(userId);
-        return Ok(new { message = "User deleted successfully." });
+        var currentUserClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (int.TryParse(currentUserClaim, out int currentUserId) && currentUserId == userId)
+        {
+            return BadRequest(new { message = "Não pode eliminar a sua própria conta." });
+        }
+
+        try
+        {
+            await userService.DeleteUser(userId);
+            return Ok(new { message = "User deleted successfully." });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 }
 
