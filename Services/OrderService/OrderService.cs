@@ -203,9 +203,6 @@ namespace AssetLog.Api.Services.OrderService
 
                     foreach (var item in insufficientItems)
                     {
-                        //Vale a pena?
-                        //stockAlertMessages.Add($"Insufficient stock for '{item.Equipment.Name}' on Order #{order.Id}. Requested: {item.Quantity}, Available: {item.Equipment.Stock}.");
-
                         await orderRepository.AddStockNotificationAsync(new StockNotification
                         {
                             ApproverId = approver.Id,
