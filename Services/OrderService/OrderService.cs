@@ -6,11 +6,12 @@ using AssetLog.Api.Repositories.EquipmentRepository;
 using AssetLog.Api.Repositories.OrderRepository;
 using AssetLog.Api.Repositories.TrackingRepository;
 using AssetLog.Api.Repositories.UserRepository;
+using AssetLog.Api.Services.EmailService;
 
 namespace AssetLog.Api.Services.OrderService
 {
-    public class OrderService(IOrderRepository orderRepository, ITrackingRepository trackingRepository, 
-            IUserRepository userRepository, IEquipmentRepository equipmentRepository) : IOrderService
+    public class OrderService(IOrderRepository orderRepository, ITrackingRepository trackingRepository,
+            IUserRepository userRepository, IEquipmentRepository equipmentRepository, IEmailService emailService) : IOrderService
     {
         private static readonly Dictionary<StatusEnum, HashSet<StatusEnum>> AllowedItTransitions = new()
         {
@@ -127,6 +128,8 @@ namespace AssetLog.Api.Services.OrderService
             var approver = await userRepository.GetUserById(request.ApproverId, cancellationToken)
                 ?? throw new KeyNotFoundException($"Approver with ID {request.ApproverId} was not found.");
 
+            var stockAlertMessages = new List<string>();
+
             var previousStatus = order.Status;
             var targetStatus = request.Status;
 
@@ -200,6 +203,9 @@ namespace AssetLog.Api.Services.OrderService
 
                     foreach (var item in insufficientItems)
                     {
+                        //Vale a pena?
+                        //stockAlertMessages.Add($"Insufficient stock for '{item.Equipment.Name}' on Order #{order.Id}. Requested: {item.Quantity}, Available: {item.Equipment.Stock}.");
+
                         await orderRepository.AddStockNotificationAsync(new StockNotification
                         {
                             ApproverId = approver.Id,
@@ -217,6 +223,10 @@ namespace AssetLog.Api.Services.OrderService
 
                         if (item.Equipment.Stock <= item.Equipment.MinStock)
                         {
+                            stockAlertMessages.Add(
+                                $"'{item.Equipment.Name}' is low on stock. " +
+                                $"Current: {item.Equipment.Stock}; minimum: {item.Equipment.MinStock}.");
+
                             await orderRepository.AddStockNotificationAsync(new StockNotification
                             {
                                 ApproverId = approver.Id,
@@ -274,6 +284,20 @@ namespace AssetLog.Api.Services.OrderService
 
             await trackingRepository.AddTrackingAsync(tracking, cancellationToken);
             await orderRepository.SaveChangesAsync(cancellationToken);
+
+            if (stockAlertMessages.Count > 0)
+            {
+                var items = string.Join("", stockAlertMessages.Select(message =>
+                $"<li>{System.Net.WebUtility.HtmlEncode(message)}</li>"));
+
+                var body = $"<p>Stock alerts for order #{order.Id}:</p><ul>{items}</ul>";
+
+                await emailService.SendEmailAsync(
+                    "francisca.andrade.56943@msft.cesae.pt",
+                    $"AssetLog stock alert - Order #{order.Id}",
+                    body,
+                    cancellationToken);
+            }
 
             var updatedOrder = await orderRepository.GetOrderByIdWithDetailsAsync(order.Id, cancellationToken);
             return MapToDetailDto(updatedOrder!);
