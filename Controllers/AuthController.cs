@@ -14,7 +14,12 @@ using System.Security.Claims;
         {
             var user = await db.Users.SingleOrDefaultAsync(u => u.Email == dto.Email);
             if (user is null || !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
-                return Unauthorized("Invalid credentials.");  
+                return Unauthorized("Invalid credentials.");
+
+            if (!user.IsActive)
+                return StatusCode(
+                    StatusCodes.Status403Forbidden,
+                    new { message = "A sua conta está desativada. Contacte um gestor ou a equipa de IT." });
 
             return Ok(new { token = tokens.Generate(user), user.Id, user.Email, user.Role });
         }

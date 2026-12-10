@@ -94,6 +94,10 @@ namespace AssetLog.Api.Controllers
             {
                 return NotFound(new { message = ex.Message });
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {
                 return BadRequest(new { message = ex.Message });
@@ -148,6 +152,38 @@ namespace AssetLog.Api.Controllers
             try
             {
                 var updatedOrder = await orderService.UpdateExpectedDeliveryDateAsync(orderId, currentUserId, request, cancellationToken);
+                return Ok(updatedOrder);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        // PUT /api/order/{orderId}/expected-pickup-date -> alteração da data de levantamento provável pelo requisitante (antes de APPROVED)
+        [Authorize]
+        [HttpPut("{orderId:int}/expected-pickup-date")]
+        public async Task<ActionResult<OrderDetailDto>> UpdateExpectedPickupDate(
+            [FromRoute] int orderId,
+            [FromBody] UpdateExpectedPickupDateRequestDto request,
+            CancellationToken cancellationToken)
+        {
+            if (!TryGetCurrentUserId(out var currentUserId))
+            {
+                return Unauthorized();
+            }
+
+            try
+            {
+                var updatedOrder = await orderService.UpdateExpectedPickupDateAsync(orderId, currentUserId, request, cancellationToken);
                 return Ok(updatedOrder);
             }
             catch (KeyNotFoundException ex)

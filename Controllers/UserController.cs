@@ -12,56 +12,63 @@ namespace AssetLog.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "MANAGER")]
+[Authorize]
 public class UsersController(IUserService userService, IEquipmentService equipmentService) : ControllerBase
 {
     // GET /users ->  users
     [HttpGet()]
+    [Authorize(Roles = "MANAGER")]
     public async Task<ActionResult<List<UserDto>>> GetUsers(
         CancellationToken cancellationToken)
     {
-        var users = await userService.GetAllUsers();
+        var users = await userService.GetAllUsers(cancellationToken);
         return Ok(users);
     }
 
     // GET /users/me ->  my user info
     [HttpGet("me")]
-    [Authorize()]
-    [AllowAnonymous]
-    public async Task<ActionResult<List<UserDto>>> GetMyUser(
+    [Authorize]
+    public async Task<ActionResult<UserDto>> GetMyUser(
         CancellationToken cancellationToken)
     {
         var userNameIdentifier = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (int.TryParse(userNameIdentifier, out int id) == false)
-            return NotFound();
+            return Unauthorized();
 
-        var users = await userService.GetUsersById(id);
-        return Ok(users);
+        var user = await userService.GetUsersById(id, cancellationToken);
+        return Ok(user);
     }
 
     // GET /users/{userid} ->  user id
     [HttpGet("{userId:int}")]
+    [Authorize(Roles = "MANAGER")]
     public async Task<ActionResult<UserDto>> GetUserId(
         [FromRoute] int userId,
         CancellationToken cancellationToken)
     {
-        var user = await userService.GetUsersById(userId);
-        return Ok(user);
+        try
+        {
+            var user = await userService.GetUsersById(userId, cancellationToken);
+            return Ok(user);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
     }
 
     // GET /users/me/material-em-posse 
     [HttpGet("me/material-em-posse")]
-    [Authorize()]
-    [AllowAnonymous]
-    public async Task<ActionResult<EquipmentDto>> GetEquipmentByUserId(
+    [Authorize]
+    public async Task<ActionResult<List<EquipmentDto>>> GetEquipmentByUserId(
         CancellationToken cancellationToken)
     {
         var userNameIdentifier = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (int.TryParse(userNameIdentifier, out int id) == false)
-            return NotFound();
+            return Unauthorized();
 
         
-        var equipment = await equipmentService.GetEquipmentByUserId(id);
+        var equipment = await equipmentService.GetEquipmentByUserId(id, cancellationToken);
         return Ok(equipment);
     }
 
@@ -84,6 +91,7 @@ public class UsersController(IUserService userService, IEquipmentService equipme
 
     // PUT /users/{userId} ->  update user
     [HttpPut("{userId:int}")]
+    [Authorize(Roles = "MANAGER")]
     public async Task<IActionResult> UpdateUser(int userId, UserDto updatedUser)
     {
         try
@@ -101,20 +109,45 @@ public class UsersController(IUserService userService, IEquipmentService equipme
         }
     }
 
-    // DELETE /users/{userId} ->  delete user
-    [HttpDelete("{userId:int}")]
-    public async Task<IActionResult> DeleteUser(int userId)
+    // PUT /users/{userId}/deactivate -> soft delete user (isActive = false)
+    [HttpPut("{userId:int}/deactivate")]
+    [Authorize(Policy = "ItManager")]
+    public async Task<ActionResult<UserDto>> DeactivateUser(
+        [FromRoute] int userId,
+        CancellationToken cancellationToken)
     {
         var currentUserClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (int.TryParse(currentUserClaim, out int currentUserId) && currentUserId == userId)
         {
-            return BadRequest(new { message = "Não pode eliminar a sua própria conta." });
+            return BadRequest(new { message = "Não pode desativar a sua própria conta." });
         }
 
         try
         {
-            await userService.DeleteUser(userId);
-            return Ok(new { message = "User deleted successfully." });
+            var user = await userService.DeactivateUser(userId, cancellationToken);
+            return Ok(user);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    // PUT /users/{userId}/activate -> reactivate user (isActive = true)
+    [HttpPut("{userId:int}/activate")]
+    [Authorize(Policy = "ItManager")]
+    public async Task<ActionResult<UserDto>> ActivateUser(
+        [FromRoute] int userId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var user = await userService.ActivateUser(userId, cancellationToken);
+            return Ok(user);
         }
         catch (KeyNotFoundException ex)
         {

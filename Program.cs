@@ -10,7 +10,9 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using AssetLog.Api.Services.EquipmentService;
 using AssetLog.Api.Services.OrderService;
@@ -52,6 +54,46 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidAudience = builder.Configuration["Jwt:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
+        };
+        o.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userIdClaim = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (!int.TryParse(userIdClaim, out var userId))
+                {
+                    context.Fail("Invalid user identifier claim.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                var isActive = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => (bool?)u.IsActive)
+                    .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                if (isActive != true)
+                {
+                    const string deactivatedMessage = "A sua conta está desativada. Contacte um gestor ou a equipa de IT.";
+                    context.HttpContext.Items["AuthFailureMessage"] = deactivatedMessage;
+                    context.Fail(deactivatedMessage);
+                }
+            },
+            OnChallenge = async context =>
+            {
+                if (context.HttpContext.Items.TryGetValue("AuthFailureMessage", out var msgObj) &&
+                    msgObj is string message &&
+                    !context.Response.HasStarted)
+                {
+                    context.HandleResponse();
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    context.Response.ContentType = "application/json";
+                    await context.Response.WriteAsync(
+                        JsonSerializer.Serialize(new { message }),
+                        context.HttpContext.RequestAborted);
+                }
+            }
         };
     });
 builder.Services.AddAuthorizationBuilder()

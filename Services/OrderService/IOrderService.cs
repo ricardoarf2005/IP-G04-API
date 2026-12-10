@@ -13,6 +13,7 @@ namespace AssetLog.Api.Services.OrderService
         Task<OrderDetailDto> CreateOrderAsync(int userId, CreateOrderRequestDto request, CancellationToken cancellationToken = default);
         Task<OrderDetailDto> UpdateOrderStatusAsync(int orderId, int currentUserId, UpdateOrderStatusRequestDto request, CancellationToken cancellationToken = default);
         Task<OrderDetailDto> UpdateExpectedDeliveryDateAsync(int orderId, int approverId, UpdateExpectedDeliveryDateRequestDto request, CancellationToken cancellationToken = default);
+        Task<OrderDetailDto> UpdateExpectedPickupDateAsync(int orderId, int requesterId, UpdateExpectedPickupDateRequestDto request, CancellationToken cancellationToken = default);
         Task<List<TrackingNotificationDto>> GetUserNotificationsAsync(int userId, bool? isRead = null, CancellationToken cancellationToken = default);
         Task<TrackingNotificationDto?> MarkNotificationAsReadAsync(int trackingId, int currentUserId, CancellationToken cancellationToken = default);
         Task<int> MarkUserNotificationsAsReadAsync(int userId, List<int>? trackingIds = null, CancellationToken cancellationToken = default);

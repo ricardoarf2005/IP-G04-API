@@ -20,6 +20,8 @@ namespace AssetLog.Api.DTOs
         public List<CreateOrderItemRequestDto> Items { get; set; } = new();
 
         public DateTime? ExpectedDeliveryDate { get; set; }
+
+        public DateTime? ExpectedPickupDate { get; set; }
     }
 
     public class UpdateOrderStatusRequestDto
@@ -28,12 +30,22 @@ namespace AssetLog.Api.DTOs
         public StatusEnum Status { get; set; }
 
         public string? Comments { get; set; }
+
+        public DateTime? ExpectedPickupDate { get; set; }
     }
 
     public class UpdateExpectedDeliveryDateRequestDto
     {
         [Required]
         public DateTime ExpectedDeliveryDate { get; set; }
+
+        public string? Comments { get; set; }
+    }
+
+    public class UpdateExpectedPickupDateRequestDto
+    {
+        [Required]
+        public DateTime ExpectedPickupDate { get; set; }
 
         public string? Comments { get; set; }
     }
@@ -76,6 +88,9 @@ namespace AssetLog.Api.DTOs
         public DateTime CreationDate { get; set; }
         public StatusEnum Status { get; set; }
         public DateTime ExpectedDeliveryDate { get; set; }
+        public DateTime? EffectiveDeliveryDate { get; set; }
+        public DateTime? ExpectedPickupDate { get; set; }
+        public DateTime? EffectivePickupDate { get; set; }
         public List<OrderItemSummaryDto> Items { get; set; } = new();
     }
 
@@ -89,6 +104,9 @@ namespace AssetLog.Api.DTOs
         public DateTime CreationDate { get; set; }
         public StatusEnum Status { get; set; }
         public DateTime ExpectedDeliveryDate { get; set; }
+        public DateTime? EffectiveDeliveryDate { get; set; }
+        public DateTime? ExpectedPickupDate { get; set; }
+        public DateTime? EffectivePickupDate { get; set; }
         public List<OrderItemDetailDto> Items { get; set; } = new();
         public List<TrackingDto> Trackings { get; set; } = new();
     }

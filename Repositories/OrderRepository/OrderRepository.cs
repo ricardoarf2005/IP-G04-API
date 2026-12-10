@@ -15,6 +15,7 @@ namespace AssetLog.Api.Repositories.OrderRepository
                 .Include(o => o.Approver)
                 .Include(o => o.OrderItems)
                     .ThenInclude(oi => oi.Equipment)
+                .Include(o => o.Trackings)
                 .Where(o => o.UserId == userId)
                 .OrderByDescending(o => o.CreationDate)
                 .ToListAsync(cancellationToken);
@@ -27,6 +28,7 @@ namespace AssetLog.Api.Repositories.OrderRepository
                 .Include(o => o.Approver)
                 .Include(o => o.OrderItems)
                     .ThenInclude(oi => oi.Equipment)
+                .Include(o => o.Trackings)
                 .Where(o => o.ApproverId == approverId)
                 .OrderByDescending(o => o.CreationDate)
                 .ToListAsync(cancellationToken);
@@ -39,6 +41,7 @@ namespace AssetLog.Api.Repositories.OrderRepository
                 .Include(o => o.Approver)
                 .Include(o => o.OrderItems)
                     .ThenInclude(oi => oi.Equipment)
+                .Include(o => o.Trackings)
                 .Where(o => o.Status == status)
                 .OrderByDescending(o => o.CreationDate)
                 .ToListAsync(cancellationToken);

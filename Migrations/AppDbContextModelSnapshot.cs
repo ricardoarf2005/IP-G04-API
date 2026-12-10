@@ -440,6 +440,9 @@ namespace IP_G04_API.Migrations
                     b.Property<DateTime>("ExpectedDeliveryDate")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<DateTime?>("ExpectedPickupDate")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 

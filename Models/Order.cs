@@ -11,6 +11,7 @@ namespace AssetLog.Api.Models
         public DateTime CreationDate { get; set; }
         public StatusEnum Status { get; set; }
         public DateTime ExpectedDeliveryDate { get; set; }
+        public DateTime? ExpectedPickupDate { get; set; }
 
         public User User { get; set; } = null!;
         [ForeignKey("ApproverId")]

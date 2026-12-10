@@ -35,16 +35,5 @@ namespace AssetLog.Api.Repositories.UserRepository
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-
-        public async Task DeleteUser(int userId)
-        {
-            var user = await db.Users.FirstOrDefaultAsync(x => x.Id == userId);
-
-            if (user != null)
-            {
-                db.Users.Remove(user);
-                await SaveChangesAsync();
-            }
-        }
     }
 }

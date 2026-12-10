@@ -67,7 +67,6 @@ namespace AssetLog.Api.Services.UserService
             user.Name = dto.Name;
             user.Role = dto.Role;
             user.Department = dto.Department;
-            user.IsActive = dto.IsActive;
             user.EndDate = endDate;
             user.TypeOfContract = typeOfContract;
 
@@ -75,12 +74,24 @@ namespace AssetLog.Api.Services.UserService
             return MapToUserDto(user);
         }
 
-
-        public async Task DeleteUser(int userId, CancellationToken cancellationToken = default)
+        public async Task<UserDto> DeactivateUser(int userId, CancellationToken cancellationToken = default)
         {
             var user = await userRepository.GetUserById(userId, cancellationToken)
                 ?? throw new KeyNotFoundException($"User with ID {userId} was not found.");
-            await userRepository.DeleteUser(userId);
+
+            user.IsActive = false;
+            await userRepository.SaveChangesAsync(cancellationToken);
+            return MapToUserDto(user);
+        }
+
+        public async Task<UserDto> ActivateUser(int userId, CancellationToken cancellationToken = default)
+        {
+            var user = await userRepository.GetUserById(userId, cancellationToken)
+                ?? throw new KeyNotFoundException($"User with ID {userId} was not found.");
+
+            user.IsActive = true;
+            await userRepository.SaveChangesAsync(cancellationToken);
+            return MapToUserDto(user);
         }
 
         private static DateTime ResolveContractEndDate(TypeOfContractEnum typeOfContract, DateTime? endDate)

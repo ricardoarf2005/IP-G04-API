@@ -64,6 +64,11 @@ namespace AssetLog.Api.Services.OrderService
             var user = await userRepository.GetUserById(userId, cancellationToken)
                 ?? throw new KeyNotFoundException($"User with ID {userId} was not found.");
 
+            if (!user.IsActive)
+            {
+                throw new UnauthorizedAccessException("A sua conta está desativada. Contacte um gestor ou a equipa de IT.");
+            }
+
             if (request.Items is null || request.Items.Count == 0)
             {
                 throw new ArgumentException("Order must contain at least one item.");
@@ -96,13 +101,30 @@ namespace AssetLog.Api.Services.OrderService
             {
                 throw new ArgumentException("A data de entrega expectável não pode ser anterior à data atual.");
             }
+
+            var expectedDeliveryDate = request.ExpectedDeliveryDate ?? now.AddDays(7);
+
+            if (request.ExpectedPickupDate.HasValue)
+            {
+                if (request.ExpectedPickupDate.Value.Date < now.Date)
+                {
+                    throw new ArgumentException("A data provável de levantamento não pode ser anterior à data atual.");
+                }
+
+                if (request.ExpectedPickupDate.Value.Date > expectedDeliveryDate.Date)
+                {
+                    throw new ArgumentException("A data provável de levantamento não pode ser posterior à data provável de entrega.");
+                }
+            }
+
             var order = new Order
             {
                 UserId = user.Id,
                 ApproverId = null,
                 CreationDate = now,
                 Status = StatusEnum.OPENED,
-                ExpectedDeliveryDate = request.ExpectedDeliveryDate ?? now.AddDays(7),
+                ExpectedDeliveryDate = expectedDeliveryDate,
+                ExpectedPickupDate = request.ExpectedPickupDate,
                 OrderItems = request.Items
                     .GroupBy(i => i.EquipmentId)
                     .Select(g => new OrderItem
@@ -128,8 +150,14 @@ namespace AssetLog.Api.Services.OrderService
             var approver = await userRepository.GetUserById(currentUserId, cancellationToken)
                 ?? throw new KeyNotFoundException($"Approver with ID {currentUserId} was not found.");
 
+            if (!approver.IsActive)
+            {
+                throw new UnauthorizedAccessException("A sua conta está desativada. Contacte um gestor ou a equipa de IT.");
+            }
+
             var stockAlertMessages = new List<string>();
 
+            var now = DateTime.UtcNow;
             var previousStatus = order.Status;
             var targetStatus = request.Status;
 
@@ -138,23 +166,37 @@ namespace AssetLog.Api.Services.OrderService
                 throw new InvalidOperationException($"Não é possível alterar o estado de um pedido que já se encontra no estado terminal {previousStatus}.");
             }
 
-            bool isRequesterCancelling = approver.Id == order.UserId;
-            if (isRequesterCancelling)
+            bool isRequesterAction = approver.Id == order.UserId;
+            if (isRequesterAction)
             {
-                if (targetStatus != StatusEnum.CLOSED)
+                if (targetStatus == StatusEnum.CLOSED)
                 {
-                    throw new UnauthorizedAccessException("O colaborador apenas pode cancelar (CLOSED) o seu próprio pedido antes de este ser aprovado.");
-                }
+                    var canCancel = previousStatus is StatusEnum.OPENED or StatusEnum.PENDING or StatusEnum.BLOCKED or StatusEnum.APPROVED;
+                    if (!canCancel)
+                    {
+                        throw new InvalidOperationException("O colaborador apenas pode cancelar (CLOSED) o seu próprio pedido antes de este ser marcado como em uso (ONGOING).");
+                    }
 
-                var canCancel = previousStatus == StatusEnum.OPENED || previousStatus == StatusEnum.PENDING || previousStatus == StatusEnum.BLOCKED;
-                if (!canCancel)
-                {
-                    throw new InvalidOperationException("O colaborador apenas pode cancelar (CLOSED) o seu próprio pedido antes de este ser aprovado.");
+                    if (string.IsNullOrWhiteSpace(request.Comments))
+                    {
+                        throw new ArgumentException("É obrigatório indicar um motivo nos comentários para cancelar o pedido.");
+                    }
                 }
-
-                if (string.IsNullOrWhiteSpace(request.Comments))
+                else if (targetStatus == StatusEnum.PENDING)
                 {
-                    throw new ArgumentException("É obrigatório indicar um motivo nos comentários para cancelar o pedido.");
+                    if (previousStatus != StatusEnum.APPROVED)
+                    {
+                        throw new InvalidOperationException("O colaborador apenas pode solicitar nova data de levantamento (PENDING) quando o pedido se encontra aprovado (APPROVED).");
+                    }
+
+                    if (string.IsNullOrWhiteSpace(request.Comments))
+                    {
+                        throw new ArgumentException("É obrigatório indicar um motivo ou sugestão de nova data nos comentários.");
+                    }
+                }
+                else
+                {
+                    throw new UnauthorizedAccessException("O colaborador apenas pode cancelar o pedido (antes de ONGOING) ou solicitar nova data de levantamento (quando APPROVED).");
                 }
             }
             else
@@ -184,6 +226,24 @@ namespace AssetLog.Api.Services.OrderService
                 if (targetStatus == StatusEnum.RETURNREJECTED && string.IsNullOrWhiteSpace(request.Comments))
                 {
                     throw new ArgumentException("É obrigatório indicar um motivo nos comentários para rejeitar a devolução.");
+                }
+
+                if (targetStatus == StatusEnum.APPROVED)
+                {
+                    if (!request.ExpectedPickupDate.HasValue)
+                    {
+                        throw new ArgumentException("É obrigatório indicar a data provável de levantamento ao aprovar o pedido.");
+                    }
+
+                    if (request.ExpectedPickupDate.Value.Date < now.Date)
+                    {
+                        throw new ArgumentException("A data provável de levantamento não pode ser anterior à data atual.");
+                    }
+
+                    if (request.ExpectedPickupDate.Value.Date > order.ExpectedDeliveryDate.Date)
+                    {
+                        throw new ArgumentException("A data provável de levantamento não pode ser posterior à data provável de entrega.");
+                    }
                 }
 
                 order.ApproverId = approver.Id;
@@ -237,8 +297,19 @@ namespace AssetLog.Api.Services.OrderService
                         }
                     }
 
-                    notificationMessage = $"Order #{order.Id} status updated to {targetStatus} by {approver.Name}.";
+                    order.ExpectedPickupDate = request.ExpectedPickupDate!.Value;
+                    notificationMessage = $"Order #{order.Id} status updated to {targetStatus} by {approver.Name}. Expected pickup date: {order.ExpectedPickupDate.Value:yyyy-MM-dd}.";
                 }
+            }
+            else if (isRequesterAction && previousStatus == StatusEnum.APPROVED && targetStatus == StatusEnum.PENDING)
+            {
+                foreach (var item in order.OrderItems)
+                {
+                    item.Equipment.Stock += item.Quantity;
+                }
+
+                order.ExpectedPickupDate = null;
+                notificationMessage = $"Order #{order.Id} was returned to {targetStatus} by {approver.Name} to reschedule the pickup date. Stock replenished.";
             }
             else if (targetStatus == StatusEnum.RETURNED && previousStatus != StatusEnum.RETURNED)
             {
@@ -253,12 +324,24 @@ namespace AssetLog.Api.Services.OrderService
                     item.Equipment.Stock += item.Quantity;
                 }
 
+                if (previousStatus == StatusEnum.APPROVED)
+                {
+                    order.ExpectedPickupDate = null;
+                }
+
                 notificationMessage = previousStatus == StatusEnum.RETURNED
                     ? $"Order #{order.Id} items were verified in good condition, stock replenished, and status updated to {targetStatus} by {approver.Name}."
-                    : $"Order #{order.Id} was closed before delivery, stock replenished, and status updated to {targetStatus} by {approver.Name}.";
+                    : isRequesterAction
+                        ? $"Order #{order.Id} was cancelled by {approver.Name} before pickup, stock replenished, and status updated to {targetStatus}."
+                        : $"Order #{order.Id} was closed before delivery, stock replenished, and status updated to {targetStatus} by {approver.Name}.";
             }
             else
             {
+                if (isRequesterAction && targetStatus == StatusEnum.CLOSED)
+                {
+                    order.ExpectedPickupDate = null;
+                }
+
                 notificationMessage = $"Order #{order.Id} status updated to {targetStatus} by {approver.Name}.";
             }
 
@@ -269,17 +352,20 @@ namespace AssetLog.Api.Services.OrderService
 
             order.Status = targetStatus;
 
-            var now = DateTime.UtcNow;
+            var notificationRecipientId = isRequesterAction && order.ApproverId.HasValue
+                ? order.ApproverId.Value
+                : order.UserId;
+
             var tracking = new Tracking
             {
-                UserId = order.UserId,
+                UserId = notificationRecipientId,
                 ApproverId = approver.Id,
                 OrderId = order.Id,
                 Date = now,
                 Status = targetStatus,
                 Comments = request.Comments,
                 NotificationMessage = notificationMessage,
-                IsRead = false
+                IsRead = notificationRecipientId == approver.Id
             };
 
             await trackingRepository.AddTrackingAsync(tracking, cancellationToken);
@@ -311,9 +397,14 @@ namespace AssetLog.Api.Services.OrderService
             var approver = await userRepository.GetUserById(approverId, cancellationToken)
                 ?? throw new KeyNotFoundException($"Approver with ID {approverId} was not found.");
 
-            if (IsTerminalStatus(order.Status))
+            if (!approver.IsActive)
             {
-                throw new InvalidOperationException($"Não é possível alterar a data de entrega de um pedido no estado terminal {order.Status}.");
+                throw new UnauthorizedAccessException("A sua conta está desativada. Contacte um gestor ou a equipa de IT.");
+            }
+
+            if (IsTerminalStatus(order.Status) || order.Status == StatusEnum.RETURNED)
+            {
+                throw new InvalidOperationException($"Não é possível alterar a data de entrega de um pedido no estado {order.Status}.");
             }
 
             if (approver.Id == order.UserId)
@@ -338,6 +429,13 @@ namespace AssetLog.Api.Services.OrderService
                 throw new ArgumentException("A nova data de entrega expectável não pode ser anterior à data atual.");
             }
 
+            if (order.Status != StatusEnum.ONGOING &&
+                order.ExpectedPickupDate.HasValue &&
+                request.ExpectedDeliveryDate.Date < order.ExpectedPickupDate.Value.Date)
+            {
+                throw new ArgumentException("A nova data provável de entrega não pode ser anterior à data provável de levantamento.");
+            }
+
             order.ExpectedDeliveryDate = request.ExpectedDeliveryDate;
             order.ApproverId ??= approver.Id;
 
@@ -357,6 +455,69 @@ namespace AssetLog.Api.Services.OrderService
                 Comments = request.Comments ?? $"Expected delivery date changed to {request.ExpectedDeliveryDate:yyyy-MM-dd}",
                 NotificationMessage = message,
                 IsRead = false
+            };
+
+            await trackingRepository.AddTrackingAsync(tracking, cancellationToken);
+            await orderRepository.SaveChangesAsync(cancellationToken);
+
+            var updatedOrder = await orderRepository.GetOrderByIdWithDetailsAsync(order.Id, cancellationToken);
+            return MapToDetailDto(updatedOrder!);
+        }
+
+        public async Task<OrderDetailDto> UpdateExpectedPickupDateAsync(int orderId, int requesterId, UpdateExpectedPickupDateRequestDto request, CancellationToken cancellationToken = default)
+        {
+            var order = await orderRepository.GetOrderByIdWithDetailsAsync(orderId, cancellationToken)
+                ?? throw new KeyNotFoundException($"Order with ID {orderId} was not found.");
+
+            var requester = await userRepository.GetUserById(requesterId, cancellationToken)
+                ?? throw new KeyNotFoundException($"User with ID {requesterId} was not found.");
+
+            if (!requester.IsActive)
+            {
+                throw new UnauthorizedAccessException("A sua conta está desativada. Contacte um gestor ou a equipa de IT.");
+            }
+
+            if (order.UserId != requester.Id)
+            {
+                throw new UnauthorizedAccessException("Apenas o colaborador requisitante pode modificar a data provável de levantamento antes da aprovação.");
+            }
+
+            var canEditPickupDate = order.Status is StatusEnum.OPENED or StatusEnum.PENDING or StatusEnum.BLOCKED;
+            if (!canEditPickupDate)
+            {
+                throw new InvalidOperationException("A data provável de levantamento apenas pode ser modificada pelo colaborador antes de o pedido ser aprovado.");
+            }
+
+            var now = DateTime.UtcNow;
+            if (request.ExpectedPickupDate.Date < now.Date)
+            {
+                throw new ArgumentException("A data provável de levantamento não pode ser anterior à data atual.");
+            }
+
+            if (request.ExpectedPickupDate.Date > order.ExpectedDeliveryDate.Date)
+            {
+                throw new ArgumentException("A data provável de levantamento não pode ser posterior à data provável de entrega.");
+            }
+
+            order.ExpectedPickupDate = request.ExpectedPickupDate;
+
+            var message = $"Order #{order.Id} expected pickup date updated to {request.ExpectedPickupDate:yyyy-MM-dd} by {requester.Name}.";
+            if (!string.IsNullOrWhiteSpace(request.Comments))
+            {
+                message += $" Comments: {request.Comments}";
+            }
+
+            var notificationRecipientId = order.ApproverId ?? order.UserId;
+            var tracking = new Tracking
+            {
+                UserId = notificationRecipientId,
+                ApproverId = requester.Id,
+                OrderId = order.Id,
+                Date = now,
+                Status = order.Status,
+                Comments = request.Comments ?? $"Data provável de levantamento alterada para {request.ExpectedPickupDate:yyyy-MM-dd}",
+                NotificationMessage = message,
+                IsRead = notificationRecipientId == requester.Id
             };
 
             await trackingRepository.AddTrackingAsync(tracking, cancellationToken);
@@ -410,6 +571,13 @@ namespace AssetLog.Api.Services.OrderService
             return unreadTrackingNotifications.Count;
         }
 
+        private static DateTime? GetEffectiveDateByStatus(Order order, StatusEnum status) =>
+            order.Trackings
+                .Where(t => t.Status == status)
+                .OrderByDescending(t => t.Date)
+                .Select(t => (DateTime?)t.Date)
+                .FirstOrDefault();
+
         private static OrderSummaryDto MapToSummaryDto(Order order)
         {
             return new OrderSummaryDto
@@ -422,6 +590,9 @@ namespace AssetLog.Api.Services.OrderService
                 CreationDate = order.CreationDate,
                 Status = order.Status,
                 ExpectedDeliveryDate = order.ExpectedDeliveryDate,
+                EffectiveDeliveryDate = GetEffectiveDateByStatus(order, StatusEnum.RETURNED),
+                ExpectedPickupDate = order.ExpectedPickupDate,
+                EffectivePickupDate = GetEffectiveDateByStatus(order, StatusEnum.ONGOING),
                 Items = order.OrderItems.Select(oi => new OrderItemSummaryDto
                 {
                     Id = oi.Id,
@@ -444,6 +615,9 @@ namespace AssetLog.Api.Services.OrderService
                 CreationDate = order.CreationDate,
                 Status = order.Status,
                 ExpectedDeliveryDate = order.ExpectedDeliveryDate,
+                EffectiveDeliveryDate = GetEffectiveDateByStatus(order, StatusEnum.RETURNED),
+                ExpectedPickupDate = order.ExpectedPickupDate,
+                EffectivePickupDate = GetEffectiveDateByStatus(order, StatusEnum.ONGOING),
                 Items = order.OrderItems.Select(oi => new OrderItemDetailDto
                 {
                     Id = oi.Id,
