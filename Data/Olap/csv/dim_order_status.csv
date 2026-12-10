@@ -1,0 +1,10 @@
+﻿OrderStatusKey,StatusId,StatusName
+1,0,Opened
+2,1,Pending
+3,2,Approved
+4,3,Ongoing
+5,4,Rejected
+6,5,Blocked
+7,6,Returned
+8,7,Return Rejected
+9,8,Closed

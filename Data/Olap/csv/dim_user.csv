@@ -1,0 +1,16 @@
+﻿UserKey,UserId,Name,Email,RoleId,RoleName,DepartmentId,DepartmentName,TypeOfContractId,TypeOfContractName,IsActive
+1,1,admin,admin@example.com,2,Manager,0,IT,1,Permanent,true
+2,2,Ricardo Fernandes,ricardo_fernandes@natixis.com,1,Employee,2,HR,1,Permanent,true
+3,3,Beatriz Neves,beatriz_neves@natixis.com,2,Manager,0,IT,1,Permanent,true
+4,4,Joana Araújo,joana_araujo@natixis.com,1,Employee,0,IT,1,Permanent,true
+5,5,Francisca Andrade,francisca_andrade@natixis.com,0,Trainee,1,DEV,0,Temporary,true
+6,6,André Ferreira,andre_ferreira@natixis.com,1,Employee,0,IT,1,Permanent,true
+7,7,Rafael Mendes,rafael_mendes@natixis.com,0,Trainee,0,IT,0,Temporary,true
+8,8,Tiago Silva,tiago_silva@natixis.com,2,Manager,1,DEV,1,Permanent,true
+9,9,Inês Costa,ines_costa@natixis.com,1,Employee,1,DEV,1,Permanent,true
+10,10,Diogo Martins,diogo_martins@natixis.com,2,Manager,3,Accounting,1,Permanent,true
+11,11,Sofia Pereira,sofia_pereira@natixis.com,1,Employee,3,Accounting,0,Temporary,true
+12,12,Miguel Oliveira,miguel_oliveira@natixis.com,2,Manager,4,Sales,1,Permanent,true
+13,13,Catarina Rocha,catarina_rocha@natixis.com,1,Employee,4,Sales,0,Temporary,true
+14,14,Pedro Sousa,pedro_sousa@natixis.com,2,Manager,5,Marketing,1,Permanent,true
+15,15,Mariana Almeida,mariana_almeida@natixis.com,0,Trainee,5,Marketing,0,Temporary,true

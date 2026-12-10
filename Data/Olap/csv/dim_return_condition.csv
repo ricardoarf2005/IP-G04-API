@@ -1,0 +1,4 @@
+﻿ReturnConditionKey,ConditionCode,ConditionName,IsReturned,IsDamaged
+1,NOT_RETURNED,Não Devolvido,false,false
+2,UNDAMAGED,Bom Estado,true,false
+3,DAMAGED,Danificado,true,true

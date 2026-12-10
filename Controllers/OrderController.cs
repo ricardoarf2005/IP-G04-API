@@ -74,14 +74,20 @@ namespace AssetLog.Api.Controllers
         }
 
         // POST /api/order -> adicionar order
+        [Authorize]
         [HttpPost]
         public async Task<ActionResult<OrderDetailDto>> CreateOrder(
             [FromBody] CreateOrderRequestDto request,
             CancellationToken cancellationToken)
         {
+            if (!TryGetCurrentUserId(out var currentUserId))
+            {
+                return Unauthorized();
+            }
+
             try
             {
-                var createdOrder = await orderService.CreateOrderAsync(request, cancellationToken);
+                var createdOrder = await orderService.CreateOrderAsync(currentUserId, request, cancellationToken);
                 return CreatedAtAction(nameof(GetOrderDetails), new { orderId = createdOrder.Id }, createdOrder);
             }
             catch (KeyNotFoundException ex)
@@ -95,20 +101,30 @@ namespace AssetLog.Api.Controllers
         }
 
         // PUT /api/order/{orderId}/status -> atualizar estado
+        [Authorize]
         [HttpPut("{orderId:int}/status")]
         public async Task<ActionResult<OrderDetailDto>> UpdateOrderStatus(
             [FromRoute] int orderId,
             [FromBody] UpdateOrderStatusRequestDto request,
             CancellationToken cancellationToken)
         {
+            if (!TryGetCurrentUserId(out var currentUserId))
+            {
+                return Unauthorized();
+            }
+
             try
             {
-                var updatedOrder = await orderService.UpdateOrderStatusAsync(orderId, request, cancellationToken);
+                var updatedOrder = await orderService.UpdateOrderStatusAsync(orderId, currentUserId, request, cancellationToken);
                 return Ok(updatedOrder);
             }
             catch (KeyNotFoundException ex)
             {
                 return NotFound(new { message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {
@@ -117,20 +133,30 @@ namespace AssetLog.Api.Controllers
         }
 
         // PUT /api/order/{orderId}/expected-delivery-date -> alteração da data de entrega expectável
+        [Authorize]
         [HttpPut("{orderId:int}/expected-delivery-date")]
         public async Task<ActionResult<OrderDetailDto>> UpdateExpectedDeliveryDate(
             [FromRoute] int orderId,
             [FromBody] UpdateExpectedDeliveryDateRequestDto request,
             CancellationToken cancellationToken)
         {
+            if (!TryGetCurrentUserId(out var currentUserId))
+            {
+                return Unauthorized();
+            }
+
             try
             {
-                var updatedOrder = await orderService.UpdateExpectedDeliveryDateAsync(orderId, request, cancellationToken);
+                var updatedOrder = await orderService.UpdateExpectedDeliveryDateAsync(orderId, currentUserId, request, cancellationToken);
                 return Ok(updatedOrder);
             }
             catch (KeyNotFoundException ex)
             {
                 return NotFound(new { message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {

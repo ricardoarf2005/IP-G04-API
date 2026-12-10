@@ -1,0 +1,17 @@
+﻿EquipmentKey,EquipmentId,Name,CategoryId,CategoryName,IsActive,MinStock
+1,1,Rato Logitech MX Master 3S,0,Peripherals,true,4
+2,2,Teclado Mecânico Dell KB700,0,Peripherals,true,4
+3,3,Webcam Logitech Brio 4K,0,Peripherals,true,3
+4,4,"Monitor Dell UltraSharp 27""",1,Monitors,true,3
+5,5,"Monitor Samsung ViewFinity 32""",1,Monitors,true,2
+6,6,Auscultadores Sony WH-1000XM5,2,Audio,true,3
+7,7,Headset Jabra Evolve2 65,2,Audio,true,4
+8,8,Portátil Lenovo ThinkPad X1 Carbon,3,Laptop,true,3
+9,9,"Portátil MacBook Pro 14"" M3",3,Laptop,true,2
+10,10,iPhone 15 Pro 256GB,4,Smartphones,true,2
+11,11,Samsung Galaxy S24 Enterprise,4,Smartphones,true,2
+12,12,Docking Station HP Thunderbolt G4,5,Connectivity,true,3
+13,13,Carregador USB-C HP 65W,5,Connectivity,true,5
+14,14,Cabo USB-C 2m 100W,5,Connectivity,true,6
+15,15,"Mochila Executiva Samsonite 15.6""",6,Others,true,3
+16,16,Suporte Ergonómico Alumínio (Descontinuado),6,Others,false,2

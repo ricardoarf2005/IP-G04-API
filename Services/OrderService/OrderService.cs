@@ -59,10 +59,10 @@ namespace AssetLog.Api.Services.OrderService
             return MapToDetailDto(order);
         }
 
-        public async Task<OrderDetailDto> CreateOrderAsync(CreateOrderRequestDto request, CancellationToken cancellationToken = default)
+        public async Task<OrderDetailDto> CreateOrderAsync(int userId, CreateOrderRequestDto request, CancellationToken cancellationToken = default)
         {
-            var user = await userRepository.GetUserById(request.UserId, cancellationToken)
-                ?? throw new KeyNotFoundException($"User with ID {request.UserId} was not found.");
+            var user = await userRepository.GetUserById(userId, cancellationToken)
+                ?? throw new KeyNotFoundException($"User with ID {userId} was not found.");
 
             if (request.Items is null || request.Items.Count == 0)
             {
@@ -120,13 +120,13 @@ namespace AssetLog.Api.Services.OrderService
             return MapToDetailDto(createdOrder!);
         }
 
-        public async Task<OrderDetailDto> UpdateOrderStatusAsync(int orderId, UpdateOrderStatusRequestDto request, CancellationToken cancellationToken = default)
+        public async Task<OrderDetailDto> UpdateOrderStatusAsync(int orderId, int currentUserId, UpdateOrderStatusRequestDto request, CancellationToken cancellationToken = default)
         {
             var order = await orderRepository.GetOrderByIdWithDetailsAsync(orderId, cancellationToken)
                 ?? throw new KeyNotFoundException($"Order with ID {orderId} was not found.");
 
-            var approver = await userRepository.GetUserById(request.ApproverId, cancellationToken)
-                ?? throw new KeyNotFoundException($"Approver with ID {request.ApproverId} was not found.");
+            var approver = await userRepository.GetUserById(currentUserId, cancellationToken)
+                ?? throw new KeyNotFoundException($"Approver with ID {currentUserId} was not found.");
 
             var stockAlertMessages = new List<string>();
 
@@ -141,9 +141,12 @@ namespace AssetLog.Api.Services.OrderService
             bool isRequesterCancelling = approver.Id == order.UserId;
             if (isRequesterCancelling)
             {
-                var canCancel = targetStatus == StatusEnum.CLOSED &&
-                    (previousStatus == StatusEnum.OPENED || previousStatus == StatusEnum.PENDING || previousStatus == StatusEnum.BLOCKED);
+                if (targetStatus != StatusEnum.CLOSED)
+                {
+                    throw new UnauthorizedAccessException("O colaborador apenas pode cancelar (CLOSED) o seu próprio pedido antes de este ser aprovado.");
+                }
 
+                var canCancel = previousStatus == StatusEnum.OPENED || previousStatus == StatusEnum.PENDING || previousStatus == StatusEnum.BLOCKED;
                 if (!canCancel)
                 {
                     throw new InvalidOperationException("O colaborador apenas pode cancelar (CLOSED) o seu próprio pedido antes de este ser aprovado.");
@@ -158,13 +161,13 @@ namespace AssetLog.Api.Services.OrderService
             {
                 if (order.ApproverId.HasValue && order.ApproverId.Value != approver.Id)
                 {
-                    throw new InvalidOperationException($"Apenas o aprovador atribuído ({order.Approver?.Name ?? $"#{order.ApproverId}"}) pode alterar o estado deste pedido.");
+                    throw new UnauthorizedAccessException($"Apenas o aprovador atribuído ({order.Approver?.Name ?? $"#{order.ApproverId}"}) pode alterar o estado deste pedido.");
                 }
 
                 if (approver.Department != DepartmentEnum.IT ||
                     (approver.Role != RoleEnum.MANAGER && approver.Role != RoleEnum.EMPLOYEE))
                 {
-                    throw new InvalidOperationException("O aprovador tem de pertencer ao departamento de IT com perfil Manager ou Employee.");
+                    throw new UnauthorizedAccessException("O aprovador tem de pertencer ao departamento de IT com perfil Manager ou Employee.");
                 }
 
                 if (!AllowedItTransitions.TryGetValue(previousStatus, out var allowedTargets) ||
@@ -300,13 +303,13 @@ namespace AssetLog.Api.Services.OrderService
             return MapToDetailDto(updatedOrder!);
         }
 
-        public async Task<OrderDetailDto> UpdateExpectedDeliveryDateAsync(int orderId, UpdateExpectedDeliveryDateRequestDto request, CancellationToken cancellationToken = default)
+        public async Task<OrderDetailDto> UpdateExpectedDeliveryDateAsync(int orderId, int approverId, UpdateExpectedDeliveryDateRequestDto request, CancellationToken cancellationToken = default)
         {
             var order = await orderRepository.GetOrderByIdWithDetailsAsync(orderId, cancellationToken)
                 ?? throw new KeyNotFoundException($"Order with ID {orderId} was not found.");
 
-            var approver = await userRepository.GetUserById(request.ApproverId, cancellationToken)
-                ?? throw new KeyNotFoundException($"Approver with ID {request.ApproverId} was not found.");
+            var approver = await userRepository.GetUserById(approverId, cancellationToken)
+                ?? throw new KeyNotFoundException($"Approver with ID {approverId} was not found.");
 
             if (IsTerminalStatus(order.Status))
             {
@@ -315,18 +318,18 @@ namespace AssetLog.Api.Services.OrderService
 
             if (approver.Id == order.UserId)
             {
-                throw new InvalidOperationException("O requisitante não pode ser o aprovador do seu próprio pedido.");
+                throw new UnauthorizedAccessException("O requisitante não pode ser o aprovador do seu próprio pedido.");
             }
 
             if (order.ApproverId.HasValue && order.ApproverId.Value != approver.Id)
             {
-                throw new InvalidOperationException($"Apenas o aprovador atribuído ({order.Approver?.Name ?? $"#{order.ApproverId}"}) pode alterar a data de entrega deste pedido.");
+                throw new UnauthorizedAccessException($"Apenas o aprovador atribuído ({order.Approver?.Name ?? $"#{order.ApproverId}"}) pode alterar a data de entrega deste pedido.");
             }
 
             if (approver.Department != DepartmentEnum.IT ||
                 (approver.Role != RoleEnum.MANAGER && approver.Role != RoleEnum.EMPLOYEE))
             {
-                throw new InvalidOperationException("O aprovador tem de pertencer ao departamento de IT com perfil Manager ou Employee.");
+                throw new UnauthorizedAccessException("O aprovador tem de pertencer ao departamento de IT com perfil Manager ou Employee.");
             }
 
             var now = DateTime.UtcNow;

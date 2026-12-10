@@ -16,9 +16,6 @@ namespace AssetLog.Api.DTOs
     public class CreateOrderRequestDto
     {
         [Required]
-        public int UserId { get; set; }
-
-        [Required]
         [MinLength(1, ErrorMessage = "An order must contain at least one item.")]
         public List<CreateOrderItemRequestDto> Items { get; set; } = new();
 
@@ -28,9 +25,6 @@ namespace AssetLog.Api.DTOs
     public class UpdateOrderStatusRequestDto
     {
         [Required]
-        public int ApproverId { get; set; }
-
-        [Required]
         public StatusEnum Status { get; set; }
 
         public string? Comments { get; set; }
@@ -38,9 +32,6 @@ namespace AssetLog.Api.DTOs
 
     public class UpdateExpectedDeliveryDateRequestDto
     {
-        [Required]
-        public int ApproverId { get; set; }
-
         [Required]
         public DateTime ExpectedDeliveryDate { get; set; }
 
