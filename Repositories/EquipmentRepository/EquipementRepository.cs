@@ -46,5 +46,4 @@ namespace AssetLog.Api.Repositories.EquipmentRepository
             await db.SaveChangesAsync(cancelationToken);
         }
     }
-    
 }
